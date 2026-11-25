@@ -6,6 +6,7 @@ import logging
 import mimetypes
 import os
 import re
+import secrets
 from pathlib import Path
 from typing import Any, Literal
 
@@ -14,11 +15,13 @@ mimetypes.add_type("application/x-chrome-extension", ".crx")
 import httpx
 import requests
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from .browser_tasks import BrowserTaskManager
+from .desktop_agent import DesktopTaskInput, DesktopTaskManager
 
 # Load .env file from project root or parent directories
 load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent.parent / ".env")
@@ -50,6 +53,31 @@ class AgentFillRequest(BaseModel):
     chrome_profile: str | None = None
     cdp_url: str | None = None
     custom_instructions: str | None = None
+
+
+class BrowserTaskRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    task: str = Field(min_length=1, max_length=3000)
+    profile_id: str | None = Field(default=None, max_length=200)
+    browser_mode: Literal["chrome_open", "chromium"] = "chrome_open"
+
+    @field_validator("url")
+    @classmethod
+    def require_http_url(cls, value: str) -> str:
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(value.strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("Enter a complete HTTP or HTTPS browser URL.")
+        return value.strip()
+
+    @field_validator("task")
+    @classmethod
+    def task_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a browser task.")
+        return value
 
 
 class FormField(BaseModel):
@@ -87,7 +115,10 @@ class FillResponse(BaseModel):
     suggestions: list[FillSuggestion]
 
 
-app = FastAPI(title="Embassy Form Assistant API", version="0.2.0")
+app = FastAPI(title="EmPilot API", version="0.2.0")
+app.state.desktop_task_token = secrets.token_urlsafe(32)
+desktop_task_manager = DesktopTaskManager()
+browser_task_manager = BrowserTaskManager()
 allowed_origins = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "*").split(",")
@@ -98,7 +129,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Desktop-Token"],
 )
 
 # Serve extension .crx package and updates.xml for enterprise deployment
@@ -243,11 +274,133 @@ def get_test_form() -> str:
 
 
 @app.get("/agent", response_class=HTMLResponse)
-def get_agent_dashboard() -> str:
+def get_agent_dashboard(request: Request) -> HTMLResponse:
+    if request.url.hostname not in {"127.0.0.1", "localhost"}:
+        raise HTTPException(status_code=403, detail="The desktop dashboard is available on localhost only.")
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site not in {None, "same-origin", "none"}:
+        raise HTTPException(status_code=403, detail="Cross-site dashboard access is not allowed.")
     dash_file = Path(__file__).parent / "agent_dashboard.html"
     if not dash_file.exists():
         raise HTTPException(status_code=404, detail="Agent dashboard not found.")
-    return dash_file.read_text(encoding="utf-8")
+    content = dash_file.read_text(encoding="utf-8").replace(
+        "__DESKTOP_TASK_TOKEN__",
+        app.state.desktop_task_token,
+    )
+    return HTMLResponse(
+        content=content,
+        headers={
+            "Content-Security-Policy": "frame-ancestors 'none'",
+            "X-Frame-Options": "DENY",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+def verify_task_token(request: Request, x_desktop_token: str | None) -> None:
+    if request.url.hostname not in {"127.0.0.1", "localhost"}:
+        raise HTTPException(status_code=403, detail="Task controls are available on localhost only.")
+    if request.headers.get("sec-fetch-site") != "same-origin":
+        raise HTTPException(status_code=403, detail="Task requests must be same-origin.")
+    origin = request.headers.get("origin")
+    expected_origin = f"{request.url.scheme}://{request.url.netloc}"
+    if origin is not None and not secrets.compare_digest(origin, expected_origin):
+        raise HTTPException(status_code=403, detail="Task requests must be same-origin.")
+    if not x_desktop_token or not secrets.compare_digest(x_desktop_token, app.state.desktop_task_token):
+        raise HTTPException(status_code=403, detail="A valid task token is required.")
+
+
+@app.post("/api/desktop/tasks")
+def start_desktop_task(
+    request: DesktopTaskInput,
+    http_request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    verify_task_token(http_request, x_desktop_token)
+    try:
+        task_id = desktop_task_manager.start(request)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except RuntimeError as error:
+        status_code = 409 if "already active" in str(error) else 503
+        raise HTTPException(status_code=status_code, detail=str(error)) from error
+    return {"task_id": task_id}
+
+
+@app.get("/api/desktop/tasks/{task_id}")
+def get_desktop_task(
+    task_id: str,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    verify_task_token(request, x_desktop_token)
+    task = desktop_task_manager.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Desktop task not found.")
+    return task
+
+
+@app.get("/api/desktop/tasks/{task_id}/frame")
+def get_desktop_task_frame(
+    task_id: str,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> Response:
+    verify_task_token(request, x_desktop_token)
+    frame = desktop_task_manager.get_live_frame(task_id)
+    if frame is None:
+        if desktop_task_manager.get(task_id) is None:
+            raise HTTPException(status_code=404, detail="Desktop task not found.")
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+    image, cursor, screen_size = frame
+    return Response(
+        content=image,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Cursor-X": str(cursor[0]),
+            "X-Cursor-Y": str(cursor[1]),
+            "X-Frame-Width": str(screen_size[0]),
+            "X-Frame-Height": str(screen_size[1]),
+        },
+    )
+
+
+@app.post("/api/desktop/tasks/{task_id}/cancel")
+def cancel_desktop_task(
+    task_id: str,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    verify_task_token(request, x_desktop_token)
+    if not desktop_task_manager.cancel(task_id):
+        raise HTTPException(status_code=404, detail="Desktop task is no longer active.")
+    return {"status": "cancelling"}
+
+
+@app.post("/api/desktop/tasks/{task_id}/pause")
+def pause_desktop_task(
+    task_id: str,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    verify_task_token(request, x_desktop_token)
+    if not desktop_task_manager.pause(task_id):
+        raise HTTPException(status_code=409, detail="Desktop task cannot be paused in its current state.")
+    return {"status": "paused"}
+
+
+@app.post("/api/desktop/tasks/{task_id}/resume")
+def resume_desktop_task(
+    task_id: str,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    verify_task_token(request, x_desktop_token)
+    if not desktop_task_manager.resume(task_id):
+        raise HTTPException(status_code=409, detail="Desktop task is not paused.")
+    return {"status": "resuming"}
 
 
 @app.get("/api/agent/profiles")
@@ -275,6 +428,75 @@ async def run_agent_fill(req: AgentFillRequest):
     except Exception as e:
         logger.exception("Form agent execution failed: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/agent/browser-task", status_code=status.HTTP_202_ACCEPTED)
+def run_browser_task(
+    req: BrowserTaskRequest,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    verify_task_token(request, x_desktop_token)
+    try:
+        return browser_task_manager.start(
+            target_url=req.url,
+            profile_id=req.profile_id,
+            task=req.task,
+            browser_mode=req.browser_mode,
+            control_base_url=str(request.base_url),
+        )
+    except RuntimeError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@app.get("/api/agent/browser-tasks/{task_id}")
+def get_browser_task(
+    task_id: str,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    verify_task_token(request, x_desktop_token)
+    task = browser_task_manager.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Browser task not found.")
+    return task
+
+
+@app.post("/api/agent/browser-tasks/{task_id}/cancel")
+def cancel_browser_task(
+    task_id: str,
+    request: Request,
+    x_desktop_token: str | None = Header(default=None),
+) -> dict[str, str]:
+    verify_task_token(request, x_desktop_token)
+    if not browser_task_manager.cancel(task_id):
+        raise HTTPException(status_code=404, detail="Browser task is no longer active.")
+    return {"status": "cancelling"}
+
+
+@app.get("/api/agent/browser-tasks/{task_id}/stop", response_class=HTMLResponse)
+def stop_browser_task_from_browser(
+    task_id: str,
+    request: Request,
+    token: str,
+) -> HTMLResponse:
+    if request.url.hostname not in {"127.0.0.1", "localhost"}:
+        raise HTTPException(status_code=403, detail="Browser task controls are available on localhost only.")
+    cancelled = browser_task_manager.cancel_from_browser(task_id, token)
+    if cancelled is None:
+        raise HTTPException(status_code=403, detail="This browser Stop link is invalid or expired.")
+
+    message = (
+        "Stop requested. You can close this tab and return to the page EmPilot was using."
+        if cancelled
+        else "This EmPilot task is no longer active."
+    )
+    return HTMLResponse(
+        f"<!doctype html><html><head><meta charset='utf-8'><title>EmPilot</title></head>"
+        f"<body style='font:16px system-ui,sans-serif;margin:3rem auto;max-width:38rem;padding:0 1rem'>"
+        f"<h1>EmPilot</h1><p>{message}</p></body></html>",
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
 
 
 @app.post("/fill-suggestions", response_model=FillResponse)

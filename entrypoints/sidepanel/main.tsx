@@ -158,8 +158,8 @@ function SidePanel(): React.JSX.Element {
   return (
     <main>
       <header>
-        <p className="eyebrow">RAG FORM ASSISTANT</p>
-        <h1>Autonomous Auto-Fill</h1>
+        <p className="eyebrow">EMPILOT</p>
+        <h1>Browser Form Assistant</h1>
 
         {/* 1-Click Launch & Auto-fill URL Bar */}
         <div style={{ margin: "12px 0", display: "flex", flexDirection: "column", gap: "6px" }}>

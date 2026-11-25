@@ -3,8 +3,8 @@ import { defineConfig } from "wxt";
 export default defineConfig({
   modules: [],
   manifest: {
-    name: "Embassy Form Assistant",
-    description: "Autonomous RAG Form Filler with Side Panel Review.",
+    name: "EmPilot",
+    description: "RAG form assistance and human-approved desktop tasks.",
     permissions: [
       "activeTab",
       "tabs",
@@ -20,7 +20,7 @@ export default defineConfig({
       "https://*/*"
     ],
     action: {
-      default_title: "Open Embassy Form Assistant"
+      default_title: "Open EmPilot"
     },
     side_panel: {
       default_path: "sidepanel.html"

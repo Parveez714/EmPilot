@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Autonomous AI Browser Form Filler</title>
+  <title>EmPilot - Browser and System Tasks</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
@@ -83,6 +83,30 @@
       padding: 28px;
       box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
       margin-bottom: 24px;
+    }
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 6px;
+      margin-bottom: 18px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card-bg);
+    }
+    .mode-switch button {
+      min-height: 42px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-switch button.selected {
+      border-color: rgba(59, 130, 246, 0.45);
+      background: rgba(59, 130, 246, 0.14);
+      color: #bfdbfe;
     }
     .form-group {
       margin-bottom: 20px;
@@ -240,6 +264,144 @@
       animation: spin 0.8s linear infinite;
       display: none;
     }
+    .task-input {
+      min-height: 110px;
+      resize: vertical;
+    }
+    .privacy-note {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      margin: 10px 0;
+    }
+    .task-status {
+      color: #bfdbfe;
+      font-size: 0.85rem;
+      min-height: 1.4em;
+      margin-top: 12px;
+      white-space: pre-wrap;
+    }
+    .consent-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      line-height: 1.4;
+      margin: 12px 0;
+    }
+    .consent-row input {
+      margin-top: 2px;
+    }
+    .desktop-controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .desktop-controls button {
+      flex: 1;
+    }
+    .screen-preview {
+      position: relative;
+      margin-top: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #030712;
+    }
+    .live-screen {
+      display: block;
+      width: 100%;
+      max-height: 480px;
+      object-fit: contain;
+    }
+    .live-screen-placeholder {
+      display: grid;
+      min-height: 220px;
+      place-items: center;
+      padding: 20px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .live-banner {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100% - 24px);
+      padding: 7px 12px;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.88);
+      color: #fff;
+      font-size: 0.72rem;
+      transform: translateX(-50%);
+      white-space: nowrap;
+    }
+    .live-banner kbd {
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #2563eb;
+      font: inherit;
+    }
+    .live-cursor {
+      position: absolute;
+      z-index: 1;
+      width: 18px;
+      height: 25px;
+      background: #fff;
+      clip-path: polygon(0 0, 0 100%, 28% 76%, 46% 100%, 61% 92%, 43% 68%, 80% 68%);
+      filter: drop-shadow(1px 2px 2px #000);
+      pointer-events: none;
+      transition: left 0.12s linear, top 0.12s linear;
+    }
+    .action-readout {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 10px;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+    .action-readout strong {
+      color: var(--text);
+    }
+    .action-details {
+      max-height: 80px;
+      overflow: auto;
+      margin: 8px 0 0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #030712;
+      color: #bfdbfe;
+      font: 0.8rem/1.45 'JetBrains Mono', monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .action-log {
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 0;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      list-style: none;
+    }
+    .action-log li {
+      display: flex;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .action-kind {
+      min-width: 62px;
+      color: #7dd3fc;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
@@ -250,84 +412,128 @@
     <div class="header">
       <div class="badge">
         <div class="pulse-dot"></div>
-        Autonomous Computer Use
+        EMPILOT
       </div>
-      <h1>AI Browser Form Filler</h1>
-      <p class="subtitle">Controls Chrome visually to complete any application without browser extensions</p>
+      <h1>EmPilot</h1>
+      <p class="subtitle">Choose where EmPilot should work</p>
     </div>
 
     <div id="alertBox" class="alert"></div>
 
-    <div class="card">
+    <div class="mode-switch" role="group" aria-label="Choose automation environment">
+      <button type="button" id="browserModeButton" class="selected" aria-pressed="true">Browser task</button>
+      <button type="button" id="systemModeButton" aria-pressed="false">System apps</button>
+    </div>
+
+    <div id="systemTaskPanel" class="card" style="display:none;">
+      <h2 style="font-size: 1.15rem; margin-bottom: 8px;">System apps</h2>
+      <p class="privacy-note">
+        Windows only. This mode uses system-wide mouse and keyboard input. Switch to the target app during the 5-second countdown.
+        Press Esc anywhere or use Stop to cancel. The live preview follows the target window.
+        It cannot run terminal commands. Screenshots are sent to Gemini for task interpretation.
+        Choose only information you want to send to Gemini.
+      </p>
+      <form id="desktopTaskForm">
+        <div class="form-group">
+          <label for="desktopTask">What should the agent do?</label>
+          <textarea class="task-input" id="desktopTask" maxlength="3000" required
+            placeholder="Example: Find each objective in the open sheet, enter the requested text in its matching field, and click Save."></textarea>
+        </div>
+        <div class="form-group">
+          <label for="desktopProfileId">Optional verified RAG profile</label>
+          <select id="desktopProfileId">
+            <option value="">No profile context</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="desktopFiles">Optional reference files (.txt, .md, .csv, .tsv, .json; max 4)</label>
+          <input id="desktopFiles" type="file" multiple accept=".txt,.md,.csv,.tsv,.json">
+        </div>
+        <label class="consent-row">
+          <input id="desktopConsent" type="checkbox" required>
+          <span>I approve sending this task, selected RAG profile, selected file text, and active-screen screenshots to the configured Gemini model for this task.</span>
+        </label>
+        <button type="submit" id="desktopStart" class="btn-launch">Start desktop task</button>
+        <div class="desktop-controls">
+          <button type="button" id="desktopPause" class="quick-pill" style="display:none;">Pause</button>
+          <button type="button" id="desktopStop" class="quick-pill" style="display:none;">Stop</button>
+        </div>
+      </form>
+      <div id="desktopStatus" class="task-status" role="status"></div>
+      <div class="screen-preview" aria-label="Live view of the active desktop window">
+        <div id="desktopScreenPlaceholder" class="live-screen-placeholder">Live desktop view will appear when the task starts.</div>
+        <img id="desktopScreen" class="live-screen" alt="Live view of the active desktop window" style="display:none;">
+        <span id="desktopLiveCursor" class="live-cursor" aria-hidden="true" style="display:none;"></span>
+        <div class="live-banner"><strong>EMPILOT IS USING YOUR COMPUTER</strong><span>·</span><kbd>Esc</kbd><span>to cancel</span></div>
+      </div>
+      <div class="action-readout" aria-live="polite">
+        <div><strong id="desktopActionKind">Ready</strong><br><span id="desktopActionDescription">Start a task to see its actions here.</span></div>
+        <span id="desktopActionCoordinates"></span>
+      </div>
+      <pre id="desktopActionDetails" class="action-details" style="display:none;"></pre>
+      <ol id="desktopActions" class="action-log"></ol>
+    </div>
+
+    <div id="browserTaskPanel" class="card">
       <form id="agentForm">
-        <!-- Target URL -->
+        <h2 style="font-size: 1.15rem; margin-bottom: 18px;">Browser task</h2>
+        <div class="form-group">
+          <label for="browserSessionMode">Browser session</label>
+          <select id="browserSessionMode" name="browserSessionMode">
+            <option value="chrome_open">Existing Chrome — use my current sign-in</option>
+            <option value="chromium">New Chromium — separate session</option>
+          </select>
+        </div>
+        <p class="privacy-note" id="browserModeHelp">
+          Existing Chrome uses your open Chrome session, sign-in and browser data. The first run may require enabling remote debugging and accepting Chrome's permission prompt. EmPilot works in the current tab; that tab may navigate while it runs.
+        </p>
         <div class="form-group">
           <label for="url">
-            Target Form or Web Page Link
-            <span class="hint">(Any public or internal URL)</span>
+            Start URL
+            <span class="hint">(HTTP or HTTPS)</span>
           </label>
           <input 
             type="text" 
             id="url" 
             name="url" 
-            placeholder="https://... or http://127.0.0.1:8000/test-form" 
-            value="http://127.0.0.1:8000/test-form" 
+            placeholder="https://... or /test-form"
+            value="/test-form"
             required
           />
           <div class="quick-links">
             <span style="font-size: 0.75rem; color: #64748b; align-self: center;">Quick test:</span>
-            <button type="button" class="quick-pill" onclick="setUrl('http://127.0.0.1:8000/test-form')">Sample Embassy Form</button>
+            <button type="button" class="quick-pill" onclick="setUrl(window.location.origin + '/test-form')">Sample Embassy Form</button>
           </div>
         </div>
 
-        <!-- Profile Selector -->
         <div class="form-group">
           <label for="profileId">
-            Applicant Dossier
-            <span class="hint">(Loaded from verified knowledge.json)</span>
+            Optional verified profile
+            <span class="hint">(Choose explicitly to send profile data)</span>
           </label>
           <select id="profileId" name="profileId">
-            <option value="">Loading profiles...</option>
+            <option value="">No profile context</option>
           </select>
         </div>
 
-        <!-- Browser Mode -->
         <div class="form-group">
-          <label>Browser Session & Credentials Mode</label>
-          <div class="radio-cards">
-            <div class="radio-card selected" onclick="selectMode('chromium', this)">
-              <input type="radio" name="mode" value="chromium" checked>
-              <div class="radio-card-title">Clean Browser</div>
-              <div class="radio-card-desc">Opens an isolated visual Chromium window on your screen.</div>
-            </div>
-
-            <div class="radio-card" onclick="selectMode('chrome_profile', this)">
-              <input type="radio" name="mode" value="chrome_profile">
-              <div class="radio-card-title">My Logged-in Chrome</div>
-              <div class="radio-card-desc">Copies your active Chrome session (Google logins, cookies & SSO).</div>
-            </div>
-          </div>
+          <label for="browserTask">What should EmPilot do in the browser?</label>
+          <textarea class="task-input" id="browserTask" maxlength="3000" required
+            placeholder="Example: Find the objectives on this page and enter the requested values. Do not submit the form."></textarea>
         </div>
 
-        <!-- Custom Instructions -->
-        <div class="form-group">
-          <label for="instructions">
-            Custom Instructions
-            <span class="hint">(Optional)</span>
-          </label>
-          <input 
-            type="text" 
-            id="instructions" 
-            name="instructions" 
-            placeholder="e.g. Leave passport expiration blank or pick UK category"
-          />
-        </div>
-
-        <!-- Submit Button -->
+        <label class="consent-row">
+          <input id="browserConsent" type="checkbox" required>
+          <span>I approve sending this task, the selected profile (if any), and browser page screenshots to the configured AI provider. The agent will not click final Submit, Send, Delete, Purchase, or Sign actions.</span>
+        </label>
         <button type="submit" id="submitBtn" class="btn-launch">
           <div id="btnSpinner" class="spinner"></div>
-          <span id="btnText">Launch AI Form Filler</span>
+          <span id="btnText">Start browser task</span>
         </button>
+        <div class="desktop-controls">
+          <button type="button" id="browserStop" class="quick-pill" style="display:none;">Stop browser task</button>
+        </div>
+        <div id="browserStatus" class="task-status" role="status"></div>
       </form>
     </div>
 
@@ -336,32 +542,338 @@
   </div>
 
   <script>
-    let currentMode = 'chromium';
+    const desktopToken = "__DESKTOP_TASK_TOKEN__";
+    const browserModeButton = document.getElementById('browserModeButton');
+    const systemModeButton = document.getElementById('systemModeButton');
+    const browserTaskPanel = document.getElementById('browserTaskPanel');
+    const systemTaskPanel = document.getElementById('systemTaskPanel');
+    const desktopTaskForm = document.getElementById('desktopTaskForm');
+    const desktopStart = document.getElementById('desktopStart');
+    const desktopPause = document.getElementById('desktopPause');
+    const desktopStop = document.getElementById('desktopStop');
+    const desktopStatus = document.getElementById('desktopStatus');
+    const browserStop = document.getElementById('browserStop');
+    const browserStatus = document.getElementById('browserStatus');
+    const browserSessionMode = document.getElementById('browserSessionMode');
+    const browserModeHelp = document.getElementById('browserModeHelp');
+    const desktopActions = document.getElementById('desktopActions');
+    const desktopScreen = document.getElementById('desktopScreen');
+    const desktopScreenPlaceholder = document.getElementById('desktopScreenPlaceholder');
+    const desktopLiveCursor = document.getElementById('desktopLiveCursor');
+    const desktopActionKind = document.getElementById('desktopActionKind');
+    const desktopActionDescription = document.getElementById('desktopActionDescription');
+    const desktopActionCoordinates = document.getElementById('desktopActionCoordinates');
+    const desktopActionDetails = document.getElementById('desktopActionDetails');
+    let activeDesktopTaskId = null;
+    let activeBrowserTaskId = null;
+    let browserTaskRunning = false;
+    let displayedActionCount = 0;
+    let displayedActionSignature = '';
+    let liveFrameUrl = null;
+
+    function setAgentMode(mode) {
+      if (browserTaskRunning || activeDesktopTaskId) return;
+      const browserSelected = mode === 'browser';
+      browserTaskPanel.style.display = browserSelected ? 'block' : 'none';
+      systemTaskPanel.style.display = browserSelected ? 'none' : 'block';
+      browserModeButton.classList.toggle('selected', browserSelected);
+      systemModeButton.classList.toggle('selected', !browserSelected);
+      browserModeButton.setAttribute('aria-pressed', String(browserSelected));
+      systemModeButton.setAttribute('aria-pressed', String(!browserSelected));
+    }
+
+    function updateModeSwitch() {
+      const taskRunning = browserTaskRunning || Boolean(activeDesktopTaskId);
+      browserModeButton.disabled = taskRunning;
+      systemModeButton.disabled = taskRunning;
+      browserSessionMode.disabled = taskRunning;
+    }
+
+    browserModeButton.addEventListener('click', () => setAgentMode('browser'));
+    systemModeButton.addEventListener('click', () => setAgentMode('system'));
+    browserSessionMode.addEventListener('change', () => {
+      browserModeHelp.textContent = browserSessionMode.value === 'chrome_open'
+        ? "Existing Chrome uses your open Chrome session, sign-in and browser data. The first run may require enabling remote debugging and accepting Chrome's permission prompt. EmPilot works in the current tab; that tab may navigate while it runs."
+        : "New Chromium opens a separate, clean browser session without your existing sign-in. Sign in to sites in that window if needed. Other apps and browser tabs remain separate.";
+    });
+
+    browserStop.addEventListener('click', async () => {
+      if (!activeBrowserTaskId) return;
+      browserStop.disabled = true;
+      try {
+        const response = await fetch(`/api/agent/browser-tasks/${activeBrowserTaskId}/cancel`, {
+          method: 'POST',
+          headers: { 'X-Desktop-Token': desktopToken }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not stop the browser task.');
+        browserStatus.textContent = 'Stopping EmPilot...';
+      } catch (error) {
+        browserStatus.textContent = error.message;
+        browserStop.disabled = false;
+      }
+    });
+
+    function showDesktopAction(action) {
+      if (!action) return;
+      const signature = JSON.stringify(action);
+      if (signature === displayedActionSignature) return;
+      displayedActionSignature = signature;
+      desktopActionKind.textContent = action.kind || action.status || 'Action';
+      desktopActionDescription.textContent = action.description || '';
+      desktopActionCoordinates.textContent =
+        Number.isFinite(action.x) && Number.isFinite(action.y)
+          ? `x ${action.x}, y ${action.y}`
+          : '';
+
+      if (action.kind === 'type' && action.text) {
+        const preview = action.text.length > 120 ? `${action.text.slice(0, 120)}…` : action.text;
+        desktopActionDetails.textContent = `Typing preview:\n${preview}`;
+        desktopActionDetails.style.display = 'block';
+      } else if (action.kind === 'press' && action.key) {
+        desktopActionDetails.textContent = `Key: ${action.key}`;
+        desktopActionDetails.style.display = 'block';
+      } else {
+        desktopActionDetails.textContent = '';
+        desktopActionDetails.style.display = 'none';
+      }
+
+    }
+
+    async function desktopRequest(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        cache: 'no-store',
+        headers: {
+          ...(options.headers || {}),
+          'X-Desktop-Token': desktopToken
+        }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Desktop task request failed.');
+      return data;
+    }
+
+    async function pollDesktopFrame(taskId) {
+      if (activeDesktopTaskId !== taskId) return;
+      try {
+        const response = await fetch(`/api/desktop/tasks/${taskId}/frame`, {
+          cache: 'no-store',
+          headers: { 'X-Desktop-Token': desktopToken }
+        });
+        if (response.status !== 204) {
+          if (!response.ok) throw new Error(`Live screen request failed (${response.status}).`);
+          const blob = await response.blob();
+          const nextUrl = URL.createObjectURL(blob);
+          const previousUrl = liveFrameUrl;
+          liveFrameUrl = nextUrl;
+          desktopScreen.onload = () => {
+            if (previousUrl) URL.revokeObjectURL(previousUrl);
+          };
+          desktopScreen.src = nextUrl;
+          desktopScreen.style.display = 'block';
+          desktopScreenPlaceholder.style.display = 'none';
+          const width = Number(response.headers.get('X-Frame-Width'));
+          const height = Number(response.headers.get('X-Frame-Height'));
+          const cursorX = Number(response.headers.get('X-Cursor-X'));
+          const cursorY = Number(response.headers.get('X-Cursor-Y'));
+          if (width > 0 && height > 0 && cursorX >= 0 && cursorY >= 0) {
+            desktopLiveCursor.style.left = `${Math.max(0, Math.min(100, cursorX / width * 100))}%`;
+            desktopLiveCursor.style.top = `${Math.max(0, Math.min(100, cursorY / height * 100))}%`;
+            desktopLiveCursor.style.display = 'block';
+          } else {
+            desktopLiveCursor.style.display = 'none';
+          }
+        }
+      } catch (error) {
+        desktopScreenPlaceholder.textContent = error instanceof Error ? error.message : 'Live screen is unavailable.';
+      } finally {
+        if (activeDesktopTaskId === taskId) {
+          window.setTimeout(() => void pollDesktopFrame(taskId), 100);
+        }
+      }
+    }
+
+    async function pollDesktopTask(taskId) {
+      try {
+        const data = await desktopRequest(`/api/desktop/tasks/${taskId}`);
+        const currentAction = data.current_action
+          ? `\nNow: ${data.current_action.description}`
+          : '';
+        desktopStatus.textContent = `${data.status}: ${data.message || ''}${currentAction}`;
+        if (data.live_frame_error) {
+          desktopScreenPlaceholder.textContent = `Live preview unavailable: ${data.live_frame_error}`;
+        }
+        desktopActions.replaceChildren();
+        for (const [index, action] of (data.actions || []).entries()) {
+          const item = document.createElement('li');
+          const kind = document.createElement('span');
+          kind.className = 'action-kind';
+          kind.textContent = action.kind || action.status;
+          const description = document.createElement('span');
+          description.textContent = action.description;
+          item.append(kind, description);
+          desktopActions.appendChild(item);
+        }
+        desktopActions.scrollTop = desktopActions.scrollHeight;
+        const actions = data.actions || [];
+        if (data.current_action) {
+          showDesktopAction(data.current_action);
+        } else if (actions.length > displayedActionCount) {
+          showDesktopAction(actions[actions.length - 1]);
+        }
+        displayedActionCount = actions.length;
+
+        const finished = ['completed', 'failed', 'cancelled', 'stopped', 'stalled'].includes(data.status);
+        const paused = data.status === 'paused';
+        const stopping = data.status === 'stopping';
+        desktopPause.textContent = paused ? 'Resume' : 'Pause';
+        desktopPause.style.display = finished || stopping ? 'none' : 'inline-flex';
+        desktopStop.style.display = finished ? 'none' : 'inline-flex';
+        desktopStop.disabled = stopping;
+        if (finished) {
+          activeDesktopTaskId = null;
+          updateModeSwitch();
+          desktopStart.disabled = false;
+          if (data.error) desktopStatus.textContent += `\nError: ${data.error}`;
+          return;
+        }
+        window.setTimeout(() => void pollDesktopTask(taskId), 500);
+      } catch (error) {
+        activeDesktopTaskId = null;
+        updateModeSwitch();
+        desktopStart.disabled = false;
+        desktopPause.style.display = 'none';
+        desktopStop.style.display = 'none';
+        desktopStatus.textContent = error instanceof Error ? error.message : 'Could not read task status.';
+      }
+    }
+
+    desktopTaskForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!document.getElementById('desktopConsent').checked) return;
+      desktopStart.disabled = true;
+      desktopStatus.textContent = 'Preparing task. Switch to the target app during the 5-second start delay.';
+      desktopActions.replaceChildren();
+      desktopActionKind.textContent = 'Starting';
+      desktopActionDescription.textContent = 'Move the target app to the primary display.';
+      desktopActionCoordinates.textContent = '';
+      desktopActionDetails.textContent = '';
+      desktopActionDetails.style.display = 'none';
+      desktopScreen.style.display = 'none';
+      desktopLiveCursor.style.display = 'none';
+      desktopScreenPlaceholder.style.display = 'grid';
+      desktopScreenPlaceholder.textContent = 'Switch to the target app. Capturing its active window in the 5-second countdown…';
+      displayedActionCount = 0;
+      displayedActionSignature = '';
+      if (liveFrameUrl) {
+        URL.revokeObjectURL(liveFrameUrl);
+        liveFrameUrl = null;
+      }
+
+      try {
+        const files = Array.from(document.getElementById('desktopFiles').files || []);
+        if (files.length > 4) throw new Error('Select no more than four files.');
+        const selectedFiles = [];
+        for (const file of files) {
+          if (file.size > 25000) throw new Error(`${file.name} exceeds the 25 KB per-file limit.`);
+          selectedFiles.push({ name: file.name, content: await file.text() });
+        }
+
+        const data = await desktopRequest('/api/desktop/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            task: document.getElementById('desktopTask').value.trim(),
+            profile_id: document.getElementById('desktopProfileId').value || null,
+            files: selectedFiles
+          })
+        });
+        activeDesktopTaskId = data.task_id;
+        updateModeSwitch();
+        desktopPause.style.display = 'inline-flex';
+        desktopStop.style.display = 'inline-flex';
+        void pollDesktopFrame(data.task_id);
+        await pollDesktopTask(data.task_id);
+      } catch (error) {
+        activeDesktopTaskId = null;
+        updateModeSwitch();
+        desktopStart.disabled = false;
+        desktopStatus.textContent = error instanceof Error ? error.message : 'Could not start desktop task.';
+      }
+    });
+
+    desktopPause.addEventListener('click', async () => {
+      if (!activeDesktopTaskId) return;
+      const paused = desktopPause.textContent === 'Resume';
+      desktopPause.disabled = true;
+      try {
+        await desktopRequest(`/api/desktop/tasks/${activeDesktopTaskId}/${paused ? 'resume' : 'pause'}`, { method: 'POST' });
+        desktopPause.textContent = paused ? 'Pause' : 'Resume';
+      } catch (error) {
+        desktopStatus.textContent = error instanceof Error ? error.message : 'Could not change task state.';
+      } finally {
+        desktopPause.disabled = false;
+      }
+    });
+
+    desktopStop.addEventListener('click', async () => {
+      if (!activeDesktopTaskId) return;
+      desktopStop.disabled = true;
+      try {
+        await desktopRequest(`/api/desktop/tasks/${activeDesktopTaskId}/cancel`, { method: 'POST' });
+        desktopStatus.textContent = 'Stopping task…';
+      } catch (error) {
+        desktopStatus.textContent = error instanceof Error ? error.message : 'Could not stop task.';
+      } finally {
+        desktopStop.disabled = false;
+      }
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.repeat && activeDesktopTaskId && !desktopStop.disabled) {
+        event.preventDefault();
+        desktopStop.click();
+      }
+    });
 
     function setUrl(url) {
       document.getElementById('url').value = url;
     }
 
-    function selectMode(mode, element) {
-      currentMode = mode;
-      document.querySelectorAll('.radio-card').forEach(el => el.classList.remove('selected'));
-      element.classList.add('selected');
-      element.querySelector('input').checked = true;
-    }
-
-    // Load available profiles from backend
+    // Load available profiles without selecting private profile data automatically.
     async function loadProfiles() {
       try {
         const res = await fetch('/api/agent/profiles');
-        const profiles = await res.json();
+        const data = await res.json();
+        const profiles = Array.isArray(data) ? data : (data.profiles || []);
+        const recommendedId = data.recommended_profile_id;
+        const chromeAccounts = data.chrome_accounts || [];
+
         const select = document.getElementById('profileId');
-        select.innerHTML = '';
+        select.innerHTML = '<option value="">No profile context</option>';
+        const desktopSelect = document.getElementById('desktopProfileId');
+        desktopSelect.innerHTML = '<option value="">No profile context</option>';
         profiles.forEach(p => {
           const opt = document.createElement('option');
           opt.value = p.id;
-          opt.textContent = `${p.sample_name || p.title} (${p.id})`;
+          const isRec = p.id === recommendedId;
+          opt.textContent = `${p.sample_name || p.title} (${p.id})${isRec ? ' ★ Recommended' : ''}`;
           select.appendChild(opt);
+
+          const desktopOpt = document.createElement('option');
+          desktopOpt.value = p.id;
+          desktopOpt.textContent = `${p.sample_name || p.title} (${p.id})`;
+          desktopSelect.appendChild(desktopOpt);
         });
+
+        // Show detected browser email hint if available
+        if (chromeAccounts.length > 0 && chromeAccounts[0].email) {
+          const hint = document.querySelector('label[for="profileId"] span.hint');
+          if (hint) {
+            hint.textContent = `(Recommended for Chrome user: ${chromeAccounts[0].email}; not selected)`;
+          }
+        }
       } catch (err) {
         console.error('Failed to load profiles:', err);
       }
@@ -381,25 +893,38 @@
       
       const url = document.getElementById('url').value.trim();
       const profileId = document.getElementById('profileId').value;
-      const instructions = document.getElementById('instructions').value.trim();
+      const browserMode = browserSessionMode.value;
+      const browserLabel = browserMode === 'chrome_open' ? 'Existing Chrome' : 'New Chromium';
+      const task = document.getElementById('browserTask').value.trim();
+
+      let targetUrl = url;
+      if (targetUrl.startsWith('/')) {
+        targetUrl = window.location.origin + targetUrl;
+      }
 
       alertBox.style.display = 'none';
       logPanel.style.display = 'block';
-      logPanel.textContent = `[SYSTEM] Preparing autonomous agent...\n[CONFIG] Target: ${url}\n[CONFIG] Mode: ${currentMode}\n[CONFIG] Profile: ${profileId}\n`;
+      logPanel.textContent = `[SYSTEM] Starting browser task in ${browserLabel}...\n[CONFIG] Target: ${targetUrl}\n[CONFIG] Profile: ${profileId || 'none'}\n[CONFIG] EmPilot does not use system-wide mouse or keyboard input.\n`;
 
       submitBtn.disabled = true;
+      browserTaskRunning = true;
+      updateModeSwitch();
       btnSpinner.style.display = 'block';
-      btnText.textContent = 'Agent is running on your screen...';
+      btnText.textContent = 'Browser task is running...';
+      browserStatus.textContent = `Connecting to ${browserLabel}...`;
 
       try {
-        const response = await fetch('/api/agent/fill', {
+        const response = await fetch('/api/agent/browser-task', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Desktop-Token': desktopToken
+          },
           body: JSON.stringify({
-            url: url,
+            url: targetUrl,
             profile_id: profileId,
-            browser_mode: currentMode,
-            custom_instructions: instructions
+            task,
+            browser_mode: browserMode
           })
         });
 
@@ -409,26 +934,59 @@
           throw new Error(data.detail || 'Agent execution failed');
         }
 
-        alertBox.className = 'alert alert-success';
-        alertBox.textContent = `Form processing complete! Check the opened Chrome window.`;
-        alertBox.style.display = 'block';
+        activeBrowserTaskId = data.task_id;
+        browserStop.style.display = 'inline-flex';
+        browserStop.disabled = false;
+        browserStatus.textContent = `EmPilot is working in ${browserLabel}. Use Stop here or in the browser page.`;
 
-        let formattedSummary = `\n=======================================================\n[AGENT AUDIT REPORT & SUMMARY]\n=======================================================\n`;
-        if (data.summary) {
-          formattedSummary += data.summary + '\n';
+        while (activeBrowserTaskId === data.task_id) {
+          await new Promise(resolve => setTimeout(resolve, 750));
+          const taskResponse = await fetch(`/api/agent/browser-tasks/${data.task_id}`, {
+            headers: { 'X-Desktop-Token': desktopToken }
+          });
+          const taskData = await taskResponse.json();
+          if (!taskResponse.ok) throw new Error(taskData.detail || 'Could not read browser task status.');
+
+          if (taskData.status === 'starting' || taskData.status === 'running' || taskData.status === 'cancelling') {
+            browserStatus.textContent = taskData.status === 'starting'
+              ? `Connecting to ${browserLabel}...`
+              : taskData.status === 'cancelling'
+                ? 'Stopping EmPilot...'
+                : `EmPilot is working in ${browserLabel}. Use Stop here or in the browser page.`;
+            continue;
+          }
+
+          browserStatus.textContent = taskData.status === 'cancelled'
+            ? 'Browser task stopped.'
+            : taskData.status === 'failed'
+              ? `Browser task failed: ${taskData.error || 'Unknown error'}`
+              : 'Browser task complete.';
+          alertBox.className = taskData.status === 'success' ? 'alert alert-success' : 'alert alert-error';
+          alertBox.textContent = browserStatus.textContent;
+          alertBox.style.display = 'block';
+
+          let formattedSummary = `\n=======================================================\n[AGENT AUDIT REPORT & SUMMARY]\n=======================================================\n`;
+          if (taskData.summary) formattedSummary += `${taskData.summary}\n`;
+          if (taskData.status === 'success') {
+            formattedSummary += `\n[ACTION REQUIRED] Review the ${browserLabel} page. EmPilot does not perform final Submit, Send, Delete, Purchase, or Sign actions.`;
+          }
+          logPanel.textContent += formattedSummary;
+          activeBrowserTaskId = null;
+          browserStop.style.display = 'none';
         }
-        formattedSummary += `\n[ACTION REQUIRED] Please review any unfilled/amber fields in the open browser before clicking Submit.`;
-
-        logPanel.textContent += formattedSummary;
       } catch (err) {
         alertBox.className = 'alert alert-error';
         alertBox.textContent = err.message;
         alertBox.style.display = 'block';
         logPanel.textContent += `\n[ERROR] ${err.message}`;
       } finally {
+        activeBrowserTaskId = null;
+        browserStop.style.display = 'none';
+        browserTaskRunning = false;
+        updateModeSwitch();
         submitBtn.disabled = false;
         btnSpinner.style.display = 'none';
-        btnText.textContent = 'Launch AI Form Filler';
+        btnText.textContent = 'Start browser task';
       }
     });
   </script>

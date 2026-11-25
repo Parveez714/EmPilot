@@ -19,9 +19,9 @@ if not "%~1"=="" (
     exit /b %errorlevel%
 )
 
-:: Otherwise, start the backend server and open the Agent Control Center UI
+:: Otherwise, start the backend server and open the EmPilot dashboard
 echo ====================================================================
-echo  Starting Autonomous AI Form Filler Server
+echo  Starting EmPilot
 echo  Control Center: http://127.0.0.1:8000/agent
 echo  Sample Test Form: http://127.0.0.1:8000/test-form
 echo ====================================================================

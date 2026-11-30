@@ -14,7 +14,7 @@ logger = logging.getLogger("browser_tasks")
 class _BrowserTask:
     task_id: str
     stop_token: str
-    target_url: str
+    target_url: str | None
     task: str
     profile_id: str | None
     browser_mode: Literal["chrome_open", "chromium"]
@@ -37,7 +37,7 @@ class BrowserTaskManager:
     def start(
         self,
         *,
-        target_url: str,
+        target_url: str | None,
         task: str,
         profile_id: str | None,
         browser_mode: Literal["chrome_open", "chromium"],

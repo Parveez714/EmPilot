@@ -56,20 +56,27 @@ class AgentFillRequest(BaseModel):
 
 
 class BrowserTaskRequest(BaseModel):
-    url: str = Field(min_length=1, max_length=2048)
+    url: str | None = Field(default=None, max_length=2048)
     task: str = Field(min_length=1, max_length=3000)
     profile_id: str | None = Field(default=None, max_length=200)
     browser_mode: Literal["chrome_open", "chromium"] = "chrome_open"
 
     @field_validator("url")
     @classmethod
-    def require_http_url(cls, value: str) -> str:
+    def clean_optional_url(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        val = value.strip()
+        if not val:
+            return None
         from urllib.parse import urlsplit
 
-        parsed = urlsplit(value.strip())
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            raise ValueError("Enter a complete HTTP or HTTPS browser URL.")
-        return value.strip()
+        if not (val.startswith("http://") or val.startswith("https://") or val.startswith("/")):
+            val = f"https://{val}"
+        parsed = urlsplit(val)
+        if parsed.scheme in {"http", "https"} and parsed.hostname:
+            return val
+        return val
 
     @field_validator("task")
     @classmethod

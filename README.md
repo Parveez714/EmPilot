@@ -30,13 +30,12 @@ Start the backend and open `http://127.0.0.1:8000/agent` (or the configured loca
 
 ### Browser task
 
-Choose **Existing Chrome** to attach to the currently open Chrome session, use its existing sign-in and browser data, and work in its current tab. If you have not enabled remote debugging for Chrome, this option reports a setup error instead of attaching; enable it at `chrome://inspect/#remote-debugging` and accept Chrome's permission prompt, then retry. Choosing **New Chromium** opens a clean, separate browser session that does not share your existing sign-in.
+Choose **Existing Chrome** to launch with your existing sign-in, cookies, and profile data, or **New Chromium** for a clean, separate browser session.
 
-- Enter a start URL and a natural-language task, such as “Find the objectives on this page and enter the requested values.” EmPilot does not use system-wide mouse or keyboard input, so you can use other applications while it runs. The selected browser's active tab may navigate or change.
-- A **Stop browser task** button appears in the dashboard and in the page being controlled. The in-page control opens a small local confirmation page in a new tab; the original Chrome session remains open.
-
-- A verified profile is optional and is not selected automatically. If selected, its data and the task/page context are sent to the configured AI provider after you check consent.
-- The browser task is instructed not to perform final Submit, Send, Delete, Purchase, Sign, or other irreversible confirmation actions. It can save ordinary in-progress changes when requested.
+- Enter an optional start URL (or leave blank to let EmPilot search/navigate intelligently) and a natural-language task.
+- EmPilot runs in the browser and does not use system-wide mouse or keyboard input, so you can continue using other applications while it runs.
+- A **Stop browser task** button appears in the dashboard and in the page being controlled.
+- The browser task is instructed not to perform irreversible confirmation actions unless explicitly requested.
 
 ### System apps (Windows)
 

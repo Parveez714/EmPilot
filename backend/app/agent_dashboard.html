@@ -485,20 +485,18 @@
           </select>
         </div>
         <p class="privacy-note" id="browserModeHelp">
-          Existing Chrome uses your open Chrome session, sign-in and browser data. The first run may require enabling remote debugging and accepting Chrome's permission prompt. EmPilot works in the current tab; that tab may navigate while it runs.
+          Existing Chrome launches with your existing sign-in and browser profile data preserved. EmPilot does not take over system mouse or keyboard, so you can continue using other apps while it runs.
         </p>
         <div class="form-group">
           <label for="url">
             Start URL
-            <span class="hint">(HTTP or HTTPS)</span>
+            <span class="hint">(Optional — e.g. https://... or leave blank for search)</span>
           </label>
           <input 
             type="text" 
             id="url" 
             name="url" 
-            placeholder="https://... or /test-form"
-            value="/test-form"
-            required
+            placeholder="Optional: https://... (leave blank to let EmPilot search/navigate)"
           />
           <div class="quick-links">
             <span style="font-size: 0.75rem; color: #64748b; align-self: center;">Quick test:</span>
@@ -897,14 +895,14 @@
       const browserLabel = browserMode === 'chrome_open' ? 'Existing Chrome' : 'New Chromium';
       const task = document.getElementById('browserTask').value.trim();
 
-      let targetUrl = url;
-      if (targetUrl.startsWith('/')) {
+      let targetUrl = url || null;
+      if (targetUrl && targetUrl.startsWith('/')) {
         targetUrl = window.location.origin + targetUrl;
       }
 
       alertBox.style.display = 'none';
       logPanel.style.display = 'block';
-      logPanel.textContent = `[SYSTEM] Starting browser task in ${browserLabel}...\n[CONFIG] Target: ${targetUrl}\n[CONFIG] Profile: ${profileId || 'none'}\n[CONFIG] EmPilot does not use system-wide mouse or keyboard input.\n`;
+      logPanel.textContent = `[SYSTEM] Starting browser task in ${browserLabel}...\n[CONFIG] Target: ${targetUrl || 'Intelligent search/browse'}\n[CONFIG] Profile: ${profileId || 'none'}\n[CONFIG] EmPilot does not use system-wide mouse or keyboard input.\n`;
 
       submitBtn.disabled = true;
       browserTaskRunning = true;

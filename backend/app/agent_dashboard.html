@@ -482,8 +482,8 @@
         <div class="form-group">
           <label for="browserSessionMode">Browser session</label>
           <select id="browserSessionMode" name="browserSessionMode">
-            <option value="chrome_open">Existing Chrome — use my current sign-in</option>
-            <option value="chromium">New Chromium — separate session</option>
+            <option value="chromium" selected>New Chromium — ephemeral cloud/isolated session</option>
+            <option value="chrome_open">Existing Chrome — local machine only</option>
           </select>
         </div>
         <p class="privacy-note" id="browserModeHelp">
@@ -534,6 +534,14 @@
           <button type="button" id="browserStop" class="quick-pill" style="display:none;">Stop browser task</button>
         </div>
         <div id="browserStatus" class="task-status" role="status"></div>
+        <div id="cloudBrowserPanel" style="display:none; margin-top: 16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:0.9rem;">Interactive Cloud Browser (ephemeral session)</strong>
+            <button type="button" id="toggleCloudBrowser" class="quick-pill">Hide</button>
+          </div>
+          <iframe id="cloudBrowserFrame" title="Interactive Cloud Browser"
+            style="width:100%; height:480px; border:1px solid var(--border); border-radius:10px; background:#0b1116;"></iframe>
+        </div>
       </form>
     </div>
 
@@ -594,9 +602,26 @@
     if (systemModeButton) systemModeButton.addEventListener('click', () => setAgentMode('system'));
     browserSessionMode.addEventListener('change', () => {
       browserModeHelp.textContent = browserSessionMode.value === 'chrome_open'
-        ? "Existing Chrome uses your open Chrome session, sign-in and browser data. The first run may require enabling remote debugging and accepting Chrome's permission prompt. EmPilot works in the current tab; that tab may navigate while it runs."
-        : "New Chromium opens a separate, clean browser session without your existing sign-in. Sign in to sites in that window if needed. Other apps and browser tabs remain separate.";
+        ? "Existing Chrome uses your open Chrome session, sign-in and browser data (local machine only)."
+        : "New Chromium opens an ephemeral, isolated browser session. Sign in interactively in the cloud browser if needed; nothing is stored after the session.";
     });
+
+    // Show interactive noVNC cloud browser panel automatically when hosted remotely
+    const cloudBrowserPanel = document.getElementById('cloudBrowserPanel');
+    const cloudBrowserFrame = document.getElementById('cloudBrowserFrame');
+    const toggleCloudBrowser = document.getElementById('toggleCloudBrowser');
+    const isRemoteHost = !['127.0.0.1', 'localhost'].includes(window.location.hostname);
+    if (isRemoteHost && cloudBrowserPanel && cloudBrowserFrame) {
+      cloudBrowserFrame.src = `${window.location.protocol}//${window.location.hostname}:6080/vnc.html?autoconnect=1&resize=scale`;
+      cloudBrowserPanel.style.display = 'block';
+    }
+    if (toggleCloudBrowser && cloudBrowserPanel) {
+      toggleCloudBrowser.addEventListener('click', () => {
+        const hidden = cloudBrowserFrame.style.display === 'none';
+        cloudBrowserFrame.style.display = hidden ? 'block' : 'none';
+        toggleCloudBrowser.textContent = hidden ? 'Hide' : 'Show';
+      });
+    }
 
     browserStop.addEventListener('click', async () => {
       if (!activeBrowserTaskId) return;

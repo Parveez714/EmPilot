@@ -268,11 +268,11 @@ def create_browser(
 
         logger.warning("Could not build session profile; launching fresh Chromium.")
 
-    # Default / fallback: fresh visible browser using installed Chrome binary
+    # Default / fallback: fresh isolated Chromium via Playwright (avoids colliding with open Chrome on port 9222)
     extra_args = ["--no-first-run", "--no-default-browser-check"]
     return Browser(config=BrowserConfig(
         headless=False,
-        chrome_instance_path=chrome_exe,  # None → Playwright downloads Chromium
+        chrome_instance_path=None,
         extra_chromium_args=extra_args,
     ))
 

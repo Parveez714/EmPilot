@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from .browser_tasks import BrowserTaskManager
-from .desktop_agent import DesktopTaskInput, DesktopTaskManager
+# from .desktop_agent import DesktopTaskInput, DesktopTaskManager
 
 # Load .env file from project root or parent directories
 load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent.parent / ".env")
@@ -124,7 +124,7 @@ class FillResponse(BaseModel):
 
 app = FastAPI(title="EmPilot API", version="0.2.0")
 app.state.desktop_task_token = secrets.token_urlsafe(32)
-desktop_task_manager = DesktopTaskManager()
+# desktop_task_manager = DesktopTaskManager()
 browser_task_manager = BrowserTaskManager()
 allowed_origins = [
     origin.strip()
@@ -317,98 +317,98 @@ def verify_task_token(request: Request, x_desktop_token: str | None) -> None:
         raise HTTPException(status_code=403, detail="A valid task token is required.")
 
 
-@app.post("/api/desktop/tasks")
-def start_desktop_task(
-    request: DesktopTaskInput,
-    http_request: Request,
-    x_desktop_token: str | None = Header(default=None),
-) -> dict[str, str]:
-    verify_task_token(http_request, x_desktop_token)
-    try:
-        task_id = desktop_task_manager.start(request)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    except RuntimeError as error:
-        status_code = 409 if "already active" in str(error) else 503
-        raise HTTPException(status_code=status_code, detail=str(error)) from error
-    return {"task_id": task_id}
-
-
-@app.get("/api/desktop/tasks/{task_id}")
-def get_desktop_task(
-    task_id: str,
-    request: Request,
-    x_desktop_token: str | None = Header(default=None),
-) -> dict[str, Any]:
-    verify_task_token(request, x_desktop_token)
-    task = desktop_task_manager.get(task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Desktop task not found.")
-    return task
-
-
-@app.get("/api/desktop/tasks/{task_id}/frame")
-def get_desktop_task_frame(
-    task_id: str,
-    request: Request,
-    x_desktop_token: str | None = Header(default=None),
-) -> Response:
-    verify_task_token(request, x_desktop_token)
-    frame = desktop_task_manager.get_live_frame(task_id)
-    if frame is None:
-        if desktop_task_manager.get(task_id) is None:
-            raise HTTPException(status_code=404, detail="Desktop task not found.")
-        return Response(status_code=204, headers={"Cache-Control": "no-store"})
-
-    image, cursor, screen_size = frame
-    return Response(
-        content=image,
-        media_type="image/jpeg",
-        headers={
-            "Cache-Control": "no-store",
-            "X-Cursor-X": str(cursor[0]),
-            "X-Cursor-Y": str(cursor[1]),
-            "X-Frame-Width": str(screen_size[0]),
-            "X-Frame-Height": str(screen_size[1]),
-        },
-    )
-
-
-@app.post("/api/desktop/tasks/{task_id}/cancel")
-def cancel_desktop_task(
-    task_id: str,
-    request: Request,
-    x_desktop_token: str | None = Header(default=None),
-) -> dict[str, str]:
-    verify_task_token(request, x_desktop_token)
-    if not desktop_task_manager.cancel(task_id):
-        raise HTTPException(status_code=404, detail="Desktop task is no longer active.")
-    return {"status": "cancelling"}
-
-
-@app.post("/api/desktop/tasks/{task_id}/pause")
-def pause_desktop_task(
-    task_id: str,
-    request: Request,
-    x_desktop_token: str | None = Header(default=None),
-) -> dict[str, str]:
-    verify_task_token(request, x_desktop_token)
-    if not desktop_task_manager.pause(task_id):
-        raise HTTPException(status_code=409, detail="Desktop task cannot be paused in its current state.")
-    return {"status": "paused"}
-
-
-@app.post("/api/desktop/tasks/{task_id}/resume")
-def resume_desktop_task(
-    task_id: str,
-    request: Request,
-    x_desktop_token: str | None = Header(default=None),
-) -> dict[str, str]:
-    verify_task_token(request, x_desktop_token)
-    if not desktop_task_manager.resume(task_id):
-        raise HTTPException(status_code=409, detail="Desktop task is not paused.")
-    return {"status": "resuming"}
-
+# @app.post("/api/desktop/tasks")
+# def start_desktop_task(
+#     request: DesktopTaskInput,
+#     http_request: Request,
+#     x_desktop_token: str | None = Header(default=None),
+# ) -> dict[str, str]:
+#     verify_task_token(http_request, x_desktop_token)
+#     try:
+#         task_id = desktop_task_manager.start(request)
+#     except ValueError as error:
+#         raise HTTPException(status_code=422, detail=str(error)) from error
+#     except RuntimeError as error:
+#         status_code = 409 if "already active" in str(error) else 503
+#         raise HTTPException(status_code=status_code, detail=str(error)) from error
+#     return {"task_id": task_id}
+# 
+# 
+# @app.get("/api/desktop/tasks/{task_id}")
+# def get_desktop_task(
+#     task_id: str,
+#     request: Request,
+#     x_desktop_token: str | None = Header(default=None),
+# ) -> dict[str, Any]:
+#     verify_task_token(request, x_desktop_token)
+#     task = desktop_task_manager.get(task_id)
+#     if task is None:
+#         raise HTTPException(status_code=404, detail="Desktop task not found.")
+#     return task
+# 
+# 
+# @app.get("/api/desktop/tasks/{task_id}/frame")
+# def get_desktop_task_frame(
+#     task_id: str,
+#     request: Request,
+#     x_desktop_token: str | None = Header(default=None),
+# ) -> Response:
+#     verify_task_token(request, x_desktop_token)
+#     frame = desktop_task_manager.get_live_frame(task_id)
+#     if frame is None:
+#         if desktop_task_manager.get(task_id) is None:
+#             raise HTTPException(status_code=404, detail="Desktop task not found.")
+#         return Response(status_code=204, headers={"Cache-Control": "no-store"})
+# 
+#     image, cursor, screen_size = frame
+#     return Response(
+#         content=image,
+#         media_type="image/jpeg",
+#         headers={
+#             "Cache-Control": "no-store",
+#             "X-Cursor-X": str(cursor[0]),
+#             "X-Cursor-Y": str(cursor[1]),
+#             "X-Frame-Width": str(screen_size[0]),
+#             "X-Frame-Height": str(screen_size[1]),
+#         },
+#     )
+# 
+# 
+# @app.post("/api/desktop/tasks/{task_id}/cancel")
+# def cancel_desktop_task(
+#     task_id: str,
+#     request: Request,
+#     x_desktop_token: str | None = Header(default=None),
+# ) -> dict[str, str]:
+#     verify_task_token(request, x_desktop_token)
+#     if not desktop_task_manager.cancel(task_id):
+#         raise HTTPException(status_code=404, detail="Desktop task is no longer active.")
+#     return {"status": "cancelling"}
+# 
+# 
+# @app.post("/api/desktop/tasks/{task_id}/pause")
+# def pause_desktop_task(
+#     task_id: str,
+#     request: Request,
+#     x_desktop_token: str | None = Header(default=None),
+# ) -> dict[str, str]:
+#     verify_task_token(request, x_desktop_token)
+#     if not desktop_task_manager.pause(task_id):
+#         raise HTTPException(status_code=409, detail="Desktop task cannot be paused in its current state.")
+#     return {"status": "paused"}
+# 
+# 
+# @app.post("/api/desktop/tasks/{task_id}/resume")
+# def resume_desktop_task(
+#     task_id: str,
+#     request: Request,
+#     x_desktop_token: str | None = Header(default=None),
+# ) -> dict[str, str]:
+#     verify_task_token(request, x_desktop_token)
+#     if not desktop_task_manager.resume(task_id):
+#         raise HTTPException(status_code=409, detail="Desktop task is not paused.")
+#     return {"status": "resuming"}
+# 
 
 @app.get("/api/agent/profiles")
 def get_agent_profiles():

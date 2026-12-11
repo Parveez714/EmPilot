@@ -420,6 +420,7 @@
 
     <div id="alertBox" class="alert"></div>
 
+    <!-- OS / Desktop automation disabled for browser-only push
     <div class="mode-switch" role="group" aria-label="Choose automation environment">
       <button type="button" id="browserModeButton" class="selected" aria-pressed="true">Browser task</button>
       <button type="button" id="systemModeButton" aria-pressed="false">System apps</button>
@@ -473,6 +474,7 @@
       <pre id="desktopActionDetails" class="action-details" style="display:none;"></pre>
       <ol id="desktopActions" class="action-log"></ol>
     </div>
+    -->
 
     <div id="browserTaskPanel" class="card">
       <form id="agentForm">
@@ -571,6 +573,7 @@
 
     function setAgentMode(mode) {
       if (browserTaskRunning || activeDesktopTaskId) return;
+      if (!browserModeButton || !systemModeButton || !systemTaskPanel) return;
       const browserSelected = mode === 'browser';
       browserTaskPanel.style.display = browserSelected ? 'block' : 'none';
       systemTaskPanel.style.display = browserSelected ? 'none' : 'block';
@@ -582,13 +585,13 @@
 
     function updateModeSwitch() {
       const taskRunning = browserTaskRunning || Boolean(activeDesktopTaskId);
-      browserModeButton.disabled = taskRunning;
-      systemModeButton.disabled = taskRunning;
+      if (browserModeButton) browserModeButton.disabled = taskRunning;
+      if (systemModeButton) systemModeButton.disabled = taskRunning;
       browserSessionMode.disabled = taskRunning;
     }
 
-    browserModeButton.addEventListener('click', () => setAgentMode('browser'));
-    systemModeButton.addEventListener('click', () => setAgentMode('system'));
+    if (browserModeButton) browserModeButton.addEventListener('click', () => setAgentMode('browser'));
+    if (systemModeButton) systemModeButton.addEventListener('click', () => setAgentMode('system'));
     browserSessionMode.addEventListener('change', () => {
       browserModeHelp.textContent = browserSessionMode.value === 'chrome_open'
         ? "Existing Chrome uses your open Chrome session, sign-in and browser data. The first run may require enabling remote debugging and accepting Chrome's permission prompt. EmPilot works in the current tab; that tab may navigate while it runs."
@@ -747,7 +750,7 @@
       }
     }
 
-    desktopTaskForm.addEventListener('submit', async (event) => {
+    if (desktopTaskForm) desktopTaskForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!document.getElementById('desktopConsent').checked) return;
       desktopStart.disabled = true;
@@ -801,7 +804,7 @@
       }
     });
 
-    desktopPause.addEventListener('click', async () => {
+    if (desktopPause) desktopPause.addEventListener('click', async () => {
       if (!activeDesktopTaskId) return;
       const paused = desktopPause.textContent === 'Resume';
       desktopPause.disabled = true;
@@ -815,7 +818,7 @@
       }
     });
 
-    desktopStop.addEventListener('click', async () => {
+    if (desktopStop) desktopStop.addEventListener('click', async () => {
       if (!activeDesktopTaskId) return;
       desktopStop.disabled = true;
       try {
@@ -851,7 +854,7 @@
         const select = document.getElementById('profileId');
         select.innerHTML = '<option value="">No profile context</option>';
         const desktopSelect = document.getElementById('desktopProfileId');
-        desktopSelect.innerHTML = '<option value="">No profile context</option>';
+        if (desktopSelect) desktopSelect.innerHTML = '<option value="">No profile context</option>';
         profiles.forEach(p => {
           const opt = document.createElement('option');
           opt.value = p.id;
@@ -859,10 +862,12 @@
           opt.textContent = `${p.sample_name || p.title} (${p.id})${isRec ? ' ★ Recommended' : ''}`;
           select.appendChild(opt);
 
-          const desktopOpt = document.createElement('option');
-          desktopOpt.value = p.id;
-          desktopOpt.textContent = `${p.sample_name || p.title} (${p.id})`;
-          desktopSelect.appendChild(desktopOpt);
+          if (desktopSelect) {
+            const desktopOpt = document.createElement('option');
+            desktopOpt.value = p.id;
+            desktopOpt.textContent = `${p.sample_name || p.title} (${p.id})`;
+            desktopSelect.appendChild(desktopOpt);
+          }
         });
 
         // Show detected browser email hint if available

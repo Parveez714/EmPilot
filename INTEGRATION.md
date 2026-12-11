@@ -73,5 +73,11 @@ To launch and control browser automation from your own application:
    - `POST /api/agent/browser-tasks/{task_id}/cancel`
    - Or open `GET /api/agent/browser-tasks/{task_id}/stop`
 
-### Option D: Embed or Link the Web Dashboard
-- Serve or link directly to `GET /agent` (`agent_dashboard.html`) for a ready-to-use UI where users can enter a target URL, select a browser session mode, and monitor/stop tasks.
+### Option D: Open in a Dedicated Tab / Popup (No `<iframe>` Needed)
+If your existing UI doesn't have space for an embedded `<iframe>`, open the `/agent` dashboard (or noVNC cloud browser on port `6080`) in a dedicated tab or popup window:
+```html
+<button onclick="window.open('https://your-host/agent', 'empilot', 'width=1280,height=800')">
+  Open EmPilot
+</button>
+```
+When hosted on a remote Linux/Docker server, `/agent` automatically displays the interactive noVNC cloud browser.

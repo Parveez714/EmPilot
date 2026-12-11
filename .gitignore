@@ -11,6 +11,8 @@ __pycache__/
 *.py[cod]
 .browser_harness/
 
-# Dedicated OS/desktop automation files (excluded for browser-only push)
-backend/app/desktop_agent.py
-backend/tests/test_desktop_agent.py
+# Extension private key — never commit this
+extension.pem
+
+# Root-level build artifact (use backend/app/static/empilot.crx instead)
+/empilot.crx

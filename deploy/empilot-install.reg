@@ -1,0 +1,8 @@
+Windows Registry Editor Version 5.00
+
+; EmPilot Chrome Extension - Enterprise Force Install
+; Run this file as Administrator on each user's machine, OR deploy via Group Policy.
+; Replace YOUR_SERVER_URL with your actual server address (e.g. 192.168.1.10:8000 or empilot.company.com)
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist]
+"1"="jfnmdcocfabfnhkfdgcpfnnfpcneepoe;http://YOUR_SERVER_URL/ext/update_manifest.xml"

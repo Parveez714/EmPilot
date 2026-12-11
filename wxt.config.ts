@@ -3,6 +3,7 @@ import { defineConfig } from "wxt";
 export default defineConfig({
   modules: [],
   manifest: {
+    key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxVopt5exDGVxRQoidI5LljCbh8znhCuGYpzD9XT7FhMDGxjwpCb2a+ZxJF9B9cUtIYMoeBeH7Qz6M+ySKX0Py7dCrSSsTaS9HMKcrcTYKcED414l9q+yvR/FLV4iN+4xk804a/s54Z+pZ2i4A/9QtK5AIVbzbLoTdKMzlbpiwVvepRt2bdidJbNaHdHsvVVZnbIjnTxd0b/k7YXvG9bXo389egyJNcruue8yiqkzzhC8qaawGFa09GbEQ4oFZUS+vAKUicOahNcqHNiT3A0Lpc3CRURn7WUBdB0HKnnBYIGO8AropRGk4inNW//RyjQA2S4i8REC87EMjl+YdzroEwIDAQAB",
     name: "EmPilot",
     description: "RAG form assistance and human-approved desktop tasks.",
     permissions: [

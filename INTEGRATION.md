@@ -81,3 +81,81 @@ If your existing UI doesn't have space for an embedded `<iframe>`, open the `/ag
 </button>
 ```
 When hosted on a remote Linux/Docker server, `/agent` automatically displays the interactive noVNC cloud browser.
+
+---
+
+## 4. Enterprise Self-Hosting (Windows — No Chrome Web Store)
+
+For company-managed Windows machines, EmPilot can be deployed silently via Windows Registry without requiring users to visit the Chrome Web Store.
+
+### How it works
+The FastAPI backend serves the extension file and an update manifest. A registry entry tells Chrome to install the extension automatically from that URL.
+
+```
+Backend server  ──► /ext/empilot.crx           (extension binary)
+                ──► /ext/update_manifest.xml    (version/update info)
+
+User's Chrome   ──► reads registry key ──► downloads & installs extension silently
+```
+
+### Extension Details
+| Field | Value |
+| :--- | :--- |
+| Extension ID | `jfnmdcocfabfnhkfdgcpfnnfpcneepoe` |
+| Key file | `extension.pem` (**never commit — keep secure**) |
+| Served at | `GET /ext/empilot.crx` |
+| Update manifest | `GET /ext/update_manifest.xml` |
+
+### Build & Package
+
+Run once after any code change. Replace the URL with your server's address:
+
+```powershell
+.\deploy\build-and-package.ps1 -ServerUrl "http://YOUR_SERVER_IP:8000"
+```
+
+This script:
+1. Runs `npm run build` (WXT)
+2. Packs `.crx` using Chrome and your `extension.pem`
+3. Copies `empilot.crx` to `backend/app/static/`
+4. Writes `backend/app/static/update_manifest.xml` with the correct URL and version
+5. Writes `deploy/empilot-install.reg` with the correct registry value
+
+### Deploy the Backend
+
+```bash
+cd backend
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Verify the files are reachable:
+- `http://YOUR_SERVER_IP:8000/ext/empilot.crx`
+- `http://YOUR_SERVER_IP:8000/ext/update_manifest.xml`
+
+### Deploy to User Machines (IT step)
+
+Give `deploy/empilot-install.reg` to IT. On each user's machine, run as **Administrator**:
+
+```
+Right-click empilot-install.reg → Merge → Yes
+```
+
+Or push silently via Group Policy:
+1. Open **Group Policy Management** → create/edit a GPO
+2. Navigate to `Computer Configuration → Preferences → Windows Settings → Registry`
+3. Add key: `HKLM\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist`
+4. Value name: `1`, Value data: `jfnmdcocfabfnhkfdgcpfnnfpcneepoe;http://YOUR_SERVER_IP:8000/ext/update_manifest.xml`
+
+Chrome installs EmPilot silently on next launch. No user action required.
+
+### Updating the Extension
+
+1. Bump `version` in `package.json`
+2. Re-run `.\deploy\build-and-package.ps1 -ServerUrl "http://YOUR_SERVER_IP:8000"`
+3. Restart the backend
+4. Chrome auto-updates within ~5 hours (or immediately on browser restart)
+
+No registry changes needed for updates — Chrome polls the update manifest automatically.
+
+### To Remove
+Run `deploy/empilot-remove.reg` as Administrator, or remove the GPO entry.

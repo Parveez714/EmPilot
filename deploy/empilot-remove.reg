@@ -1,0 +1,6 @@
+Windows Registry Editor Version 5.00
+
+; EmPilot Chrome Extension - Remove Force Install entry
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist]
+"1"=-

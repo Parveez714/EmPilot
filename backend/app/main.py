@@ -143,6 +143,7 @@ app.add_middleware(
 static_dir = Path(__file__).parent / "static"
 if static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    app.mount("/ext", StaticFiles(directory=str(static_dir)), name="ext")
 
 
 @app.post("/api/v1/mock-enterprise-rag", response_model=FillResponse)

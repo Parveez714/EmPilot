@@ -34,8 +34,17 @@ export default defineBackground(() => {
   });
 
   // 4. Runtime messaging router
-  chrome.runtime.onMessage.addListener((request: WorkerRequest, _sender, sendResponse) => {
-    void handleRequest(request)
+  chrome.runtime.onMessage.addListener((request: WorkerRequest | { type: "AGENT_COMMAND"; payload: AgentCommandPayload }, _sender, sendResponse) => {
+    if ((request as { type?: string }).type === "AGENT_COMMAND") {
+      void handleAgentCommand((request as { payload: AgentCommandPayload }).payload)
+        .then(sendResponse)
+        .catch((error: unknown) => {
+          sendResponse({ ok: false, error: error instanceof Error ? error.message : "Agent command failed." });
+        });
+      return true;
+    }
+
+    void handleRequest(request as WorkerRequest)
       .then(sendResponse)
       .catch((error: unknown) => {
         sendResponse({ ok: false, error: error instanceof Error ? error.message : "Unexpected extension error." });
@@ -43,6 +52,248 @@ export default defineBackground(() => {
     return true;
   });
 });
+
+interface AgentCommandPayload {
+  action: string;
+  tabId?: number | null;
+  url?: string;
+  selector?: string;
+  text?: string;
+  submit?: boolean;
+  ms?: number;
+}
+
+function waitForTabLoad(tabId: number, timeoutMs = 8000): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      chrome.tabs.onUpdated.removeListener(listener);
+      clearTimeout(timer);
+      resolve();
+    };
+    const listener = (updatedId: number, info: { status?: string }) => {
+      if (updatedId === tabId && info.status === "complete") {
+        finish();
+      }
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<string, unknown>> {
+  if (cmd.action === "ping") {
+    return { ok: true };
+  }
+
+  if (cmd.action === "open_tab") {
+    if (!cmd.url) throw new Error("Missing url for open_tab");
+    const tab = await chrome.tabs.create({ url: cmd.url, active: true });
+    if (tab.id !== undefined) {
+      await waitForTabLoad(tab.id);
+      const updated = await chrome.tabs.get(tab.id);
+      return { ok: true, tabId: tab.id, url: updated.url || cmd.url, title: updated.title || "" };
+    }
+    return { ok: true, url: cmd.url };
+  }
+
+  const tabId = cmd.tabId ?? (await getActiveTab()).id;
+  if (tabId === undefined) throw new Error("No target tabId available");
+
+  if (cmd.action === "navigate") {
+    if (!cmd.url) throw new Error("Missing url for navigate");
+    await chrome.tabs.update(tabId, { url: cmd.url });
+    await waitForTabLoad(tabId);
+    const updated = await chrome.tabs.get(tabId);
+    return { ok: true, tabId, url: updated.url || cmd.url, title: updated.title || "" };
+  }
+
+  if (cmd.action === "wait") {
+    const ms = Math.min(Math.max(Number(cmd.ms) || 3000, 500), 15000);
+    await new Promise((r) => setTimeout(r, ms));
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => ({
+        url: window.location.href,
+        title: document.title,
+        text: (document.body?.innerText || "").slice(0, 10000)
+      })
+    });
+    return { ok: true, tabId, ...(results[0]?.result ?? {}) };
+  }
+
+  if (cmd.action === "click") {
+    if (!cmd.selector && !cmd.text) throw new Error("Missing selector or text for click");
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (selector: string | undefined, matchText: string | undefined) => {
+        let el: HTMLElement | null = selector ? document.querySelector<HTMLElement>(selector) : null;
+        if (!el && matchText) {
+          const needle = matchText.trim().toLowerCase();
+          const candidates = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              'button, a, [role="button"], [role="link"], [role="menuitem"], [role="tab"], input[type="submit"], input[type="button"]'
+            )
+          ).filter((c) => c.offsetParent !== null || c.getClientRects().length > 0);
+          el =
+            candidates.find((c) => (c.innerText || c.getAttribute("aria-label") || c.title || "").trim().toLowerCase() === needle) ??
+            candidates.find((c) => (c.innerText || c.getAttribute("aria-label") || c.title || "").trim().toLowerCase().includes(needle)) ??
+            null;
+        }
+        if (!el) throw new Error(`Element not found: ${selector || matchText}`);
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        el.click();
+      },
+      args: [cmd.selector, cmd.text]
+    });
+    return { ok: true, tabId };
+  }
+
+  if (cmd.action === "type") {
+    if (!cmd.selector) throw new Error("Missing selector for type");
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (selector: string, text: string, submit: boolean) => {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (!el) throw new Error(`Element not found: ${selector}`);
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        el.focus();
+
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+          if (setter) {
+            setter.call(el, text);
+          } else {
+            el.value = text;
+          }
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        } else if (el.isContentEditable) {
+          el.textContent = text;
+          el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+        } else {
+          throw new Error(`Element is not editable: ${selector}`);
+        }
+
+        if (submit) {
+          const enterInit: KeyboardEventInit = {
+            key: "Enter",
+            code: "Enter",
+            keyCode: 13,
+            which: 13,
+            bubbles: true,
+            cancelable: true
+          };
+          el.dispatchEvent(new KeyboardEvent("keydown", enterInit));
+          el.dispatchEvent(new KeyboardEvent("keypress", enterInit));
+          el.dispatchEvent(new KeyboardEvent("keyup", enterInit));
+        }
+      },
+      args: [cmd.selector, cmd.text ?? "", Boolean(cmd.submit)]
+    });
+    return { ok: true, tabId };
+  }
+
+  if (cmd.action === "get_dom") {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const isVisible = (el: HTMLElement): boolean => {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return false;
+          const style = window.getComputedStyle(el);
+          return style.visibility !== "hidden" && style.display !== "none";
+        };
+
+        const buildSelector = (el: HTMLElement): string => {
+          if (el.id && document.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1) {
+            return `#${CSS.escape(el.id)}`;
+          }
+          const testId = el.getAttribute("data-testid");
+          if (testId && document.querySelectorAll(`[data-testid="${CSS.escape(testId)}"]`).length === 1) {
+            return `[data-testid="${CSS.escape(testId)}"]`;
+          }
+          const ariaLabel = el.getAttribute("aria-label");
+          if (ariaLabel && document.querySelectorAll(`${el.tagName.toLowerCase()}[aria-label="${CSS.escape(ariaLabel)}"]`).length === 1) {
+            return `${el.tagName.toLowerCase()}[aria-label="${CSS.escape(ariaLabel)}"]`;
+          }
+          const placeholder = el.getAttribute("placeholder");
+          if (placeholder && document.querySelectorAll(`${el.tagName.toLowerCase()}[placeholder="${CSS.escape(placeholder)}"]`).length === 1) {
+            return `${el.tagName.toLowerCase()}[placeholder="${CSS.escape(placeholder)}"]`;
+          }
+          const name = el.getAttribute("name");
+          if (name && document.querySelectorAll(`${el.tagName.toLowerCase()}[name="${CSS.escape(name)}"]`).length === 1) {
+            return `${el.tagName.toLowerCase()}[name="${CSS.escape(name)}"]`;
+          }
+          const parts: string[] = [];
+          let cur: HTMLElement | null = el;
+          while (cur && cur !== document.body && parts.length < 5) {
+            const tag = cur.tagName.toLowerCase();
+            if (cur.id && document.querySelectorAll(`#${CSS.escape(cur.id)}`).length === 1) {
+              parts.unshift(`#${CSS.escape(cur.id)}`);
+              break;
+            }
+            const parent: HTMLElement | null = cur.parentElement;
+            if (!parent) {
+              parts.unshift(tag);
+              break;
+            }
+            const siblings = Array.from(parent.children).filter((c) => c.tagName === cur!.tagName);
+            const idx = siblings.indexOf(cur) + 1;
+            parts.unshift(siblings.length > 1 ? `${tag}:nth-of-type(${idx})` : tag);
+            cur = parent;
+          }
+          return parts.join(" > ");
+        };
+
+        const interactive = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            'a, button, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [contenteditable="true"]'
+          )
+        )
+          .filter(isVisible)
+          .slice(0, 60)
+          .map((el) => {
+            const label = (
+              el.innerText ||
+              el.getAttribute("aria-label") ||
+              el.getAttribute("placeholder") ||
+              el.getAttribute("title") ||
+              ""
+            )
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 80);
+            const entry: Record<string, string> = {
+              tag: el.tagName.toLowerCase(),
+              selector: buildSelector(el)
+            };
+            if (label) entry.label = label;
+            if (el instanceof HTMLInputElement) {
+              entry.type = el.type || "text";
+              if (el.value) entry.value = el.value.slice(0, 60);
+            } else if (el instanceof HTMLTextAreaElement && el.value) {
+              entry.value = el.value.slice(0, 60);
+            }
+            return entry;
+          });
+
+        return {
+          url: window.location.href,
+          title: document.title,
+          text: (document.body?.innerText || "").slice(0, 10000),
+          elements: interactive
+        };
+      }
+    });
+    return { ok: true, tabId, ...(results[0]?.result ?? {}) };
+  }
+
+  throw new Error(`Unknown action: ${cmd.action}`);
+}
 
 async function handleAutoFillForTab(tabId: number, tabUrl: string): Promise<void> {
   try {

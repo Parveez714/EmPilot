@@ -15,7 +15,7 @@ export default defineConfig({
       "identity",
       "notifications"
     ],
-    optional_host_permissions: [
+    host_permissions: [
       "http://localhost/*",
       "http://127.0.0.1/*",
       "https://*/*"

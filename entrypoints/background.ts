@@ -61,6 +61,9 @@ interface AgentCommandPayload {
   text?: string;
   submit?: boolean;
   ms?: number;
+  value?: string;
+  expectedChecked?: boolean;
+  verifyPagination?: boolean;
 }
 
 function waitForTabLoad(tabId: number, timeoutMs = 8000): Promise<void> {
@@ -83,6 +86,33 @@ function waitForTabLoad(tabId: number, timeoutMs = 8000): Promise<void> {
   });
 }
 
+async function inspectTabPageState(tabId: number): Promise<{ url: string; title: string; is404: boolean }> {
+  const tab = await chrome.tabs.get(tabId);
+  const fallback = { url: tab.url || "", title: tab.title || "", is404: false };
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const title = document.title || "";
+        const snippet = (document.body?.innerText || "").slice(0, 500);
+        const is404 =
+          /\b404\b/i.test(title) ||
+          /^(?:error\s*)?404\b/im.test(snippet) ||
+          /\b(?:page\s+not\s+found|404\s+not\s+found|cannot\s+be\s+found)\b/i.test(snippet);
+        return { url: window.location.href, title, is404 };
+      }
+    });
+    const res = results[0]?.result as { url?: string; title?: string; is404?: boolean } | undefined;
+    return {
+      url: res?.url || fallback.url,
+      title: res?.title || fallback.title,
+      is404: Boolean(res?.is404)
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<string, unknown>> {
   if (cmd.action === "ping") {
     return { ok: true };
@@ -93,8 +123,20 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
     const tab = await chrome.tabs.create({ url: cmd.url, active: true });
     if (tab.id !== undefined) {
       await waitForTabLoad(tab.id);
-      const updated = await chrome.tabs.get(tab.id);
-      return { ok: true, tabId: tab.id, url: updated.url || cmd.url, title: updated.title || "" };
+      const pageState = await inspectTabPageState(tab.id);
+      if (pageState.is404) {
+        return {
+          ok: false,
+          tabId: tab.id,
+          url: pageState.url,
+          title: pageState.title,
+          is404: true,
+          code: "HTTP_404",
+          needsReobserve: true,
+          error: `Navigation to ${pageState.url} returned a 404 / Not Found page. Do not guess URLs; inspect actual href links instead.`
+        };
+      }
+      return { ok: true, tabId: tab.id, url: pageState.url, title: pageState.title };
     }
     return { ok: true, url: cmd.url };
   }
@@ -106,8 +148,20 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
     if (!cmd.url) throw new Error("Missing url for navigate");
     await chrome.tabs.update(tabId, { url: cmd.url });
     await waitForTabLoad(tabId);
-    const updated = await chrome.tabs.get(tabId);
-    return { ok: true, tabId, url: updated.url || cmd.url, title: updated.title || "" };
+    const pageState = await inspectTabPageState(tabId);
+    if (pageState.is404) {
+      return {
+        ok: false,
+        tabId,
+        url: pageState.url,
+        title: pageState.title,
+        is404: true,
+        code: "HTTP_404",
+        needsReobserve: true,
+        error: `Navigation to ${pageState.url} returned a 404 / Not Found page. Do not guess URLs; inspect actual href links instead.`
+      };
+    }
+    return { ok: true, tabId, url: pageState.url, title: pageState.title };
   }
 
   if (cmd.action === "wait") {
@@ -126,41 +180,255 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
 
   if (cmd.action === "click") {
     if (!cmd.selector && !cmd.text) throw new Error("Missing selector or text for click");
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      func: (selector: string | undefined, matchText: string | undefined) => {
-        let el: HTMLElement | null = selector ? document.querySelector<HTMLElement>(selector) : null;
-        if (!el && matchText) {
-          const needle = matchText.trim().toLowerCase();
-          const candidates = Array.from(
-            document.querySelectorAll<HTMLElement>(
-              'button, a, [role="button"], [role="link"], [role="menuitem"], [role="tab"], input[type="submit"], input[type="button"]'
-            )
-          ).filter((c) => c.offsetParent !== null || c.getClientRects().length > 0);
-          el =
-            candidates.find((c) => (c.innerText || c.getAttribute("aria-label") || c.title || "").trim().toLowerCase() === needle) ??
-            candidates.find((c) => (c.innerText || c.getAttribute("aria-label") || c.title || "").trim().toLowerCase().includes(needle)) ??
-            null;
+
+    const runClickAttempt = async () => {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: (selector: string | null, matchText: string | null, expectedChecked: boolean | null) => {
+          const getPaginationSignature = (): string => {
+            const bodyText = document.body?.innerText || "";
+            const showingMatch = bodyText.match(/\bShowing\s+\d+\s*[-–]\s*\d+\s+of\s+\d+\b/i);
+            const pageMatch = bodyText.match(/\bPage\s+\d+(?:\s+of\s+\d+)?\b/i);
+            const active = document.querySelector<HTMLElement>(
+              '[aria-current="page"], .pagination .active, [class*="pagination"] [aria-selected="true"], [class*="pager"] .active'
+            );
+            const firstRow = document.querySelector<HTMLElement>('tbody tr, [role="row"]:not([aria-rowindex="1"])');
+            const firstRowSnippet = (firstRow?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60);
+            const activeText = showingMatch?.[0] || pageMatch?.[0] || active?.innerText?.trim() || "";
+            return `${window.location.href}|${activeText}|${firstRowSnippet}`;
+          };
+
+          let el: HTMLElement | null = selector ? document.querySelector<HTMLElement>(selector) : null;
+          if (!el && matchText) {
+            const needle = matchText.trim().toLowerCase();
+            const candidates = Array.from(
+              document.querySelectorAll<HTMLElement>(
+                'button, a, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], input[type="submit"], input[type="button"], input[type="checkbox"], input[type="radio"], label'
+              )
+            ).filter((c) => c.offsetParent !== null || c.getClientRects().length > 0);
+            el =
+              candidates.find((c) => (c.innerText || c.getAttribute("aria-label") || c.title || "").trim().toLowerCase() === needle) ??
+              candidates.find((c) => (c.innerText || c.getAttribute("aria-label") || c.title || "").trim().toLowerCase().includes(needle)) ??
+              null;
+          }
+          if (!el) {
+            return {
+              ok: false,
+              code: "ELEMENT_MISSING",
+              error: `Element not found: ${selector || matchText || "unknown"}`
+            };
+          }
+
+          const tag = el.tagName.toLowerCase();
+          const label = (
+            el.innerText ||
+            el.getAttribute("aria-label") ||
+            el.getAttribute("placeholder") ||
+            el.getAttribute("title") ||
+            ""
+          )
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 80);
+          const rowEl = el.closest<HTMLElement>('tr, [role="row"]');
+          const rowText = rowEl ? (rowEl.innerText || "").replace(/\s+/g, " ").trim().slice(0, 140) : "";
+          const isCheckbox =
+            (el instanceof HTMLInputElement && el.type === "checkbox") ||
+            el.getAttribute("role") === "checkbox";
+          const checkedBefore =
+            el instanceof HTMLInputElement
+              ? el.checked
+              : el.getAttribute("aria-checked") === "true";
+          const href = el instanceof HTMLAnchorElement ? el.href : el.getAttribute("href");
+          const paginationBefore = getPaginationSignature();
+
+          // Idempotent checkbox handling: if already in expectedChecked state, do not toggle it off
+          if (isCheckbox && expectedChecked !== null && checkedBefore === expectedChecked) {
+            return {
+              ok: true,
+              clicked: false,
+              alreadyInExpectedState: true,
+              tag,
+              label: label || null,
+              rowText: rowText || null,
+              href: href ? String(href) : null,
+              isCheckbox,
+              checkedBefore: Boolean(checkedBefore),
+              checkedAfter: Boolean(checkedBefore),
+              paginationBefore
+            };
+          }
+
+          el.scrollIntoView({ block: "center", behavior: "instant" });
+          el.click();
+
+          const checkedAfter =
+            el instanceof HTMLInputElement
+              ? el.checked
+              : el.getAttribute("aria-checked") === "true";
+
+          return {
+            ok: true,
+            clicked: true,
+            tag,
+            label: label || null,
+            rowText: rowText || null,
+            href: href ? String(href) : null,
+            isCheckbox,
+            checkedBefore: isCheckbox ? Boolean(checkedBefore) : null,
+            checkedAfter: isCheckbox ? Boolean(checkedAfter) : null,
+            paginationBefore
+          };
+        },
+        args: [
+          cmd.selector ?? null,
+          cmd.text ?? null,
+          typeof cmd.expectedChecked === "boolean" ? cmd.expectedChecked : null
+        ]
+      });
+      return (results[0]?.result ?? { ok: false, code: "CLICK_FAILED", error: "Empty script result" }) as Record<string, unknown>;
+    };
+
+    let clickRes: Record<string, unknown>;
+    try {
+      clickRes = await runClickAttempt();
+    } catch (err) {
+      clickRes = {
+        ok: false,
+        code: "CLICK_FAILED",
+        error: err instanceof Error ? err.message : "Click script execution failed"
+      };
+    }
+
+    // Retry once after brief settle if click failed or element was missing
+    if (!clickRes.ok) {
+      await new Promise((r) => setTimeout(r, 350));
+      try {
+        clickRes = await runClickAttempt();
+      } catch (err) {
+        clickRes = {
+          ok: false,
+          code: "CLICK_FAILED",
+          error: err instanceof Error ? err.message : "Click retry failed"
+        };
+      }
+    }
+
+    if (!clickRes.ok) {
+      return {
+        ok: false,
+        tabId,
+        code: clickRes.code || "CLICK_FAILED",
+        needsReobserve: true,
+        error: String(clickRes.error || "Click failed")
+      };
+    }
+
+    // Verify checkbox state changed (or matches expectedChecked)
+    if (clickRes.isCheckbox) {
+      const checkedBefore = Boolean(clickRes.checkedBefore);
+      const checkedAfter = Boolean(clickRes.checkedAfter);
+      const expected = typeof cmd.expectedChecked === "boolean" ? cmd.expectedChecked : null;
+      if ((expected !== null && checkedAfter !== expected) || (expected === null && checkedBefore === checkedAfter)) {
+        return {
+          ok: false,
+          tabId,
+          code: "VERIFICATION_FAILED",
+          needsReobserve: true,
+          checkedBefore,
+          checkedAfter,
+          error: `Checkbox verification failed (before=${checkedBefore}, after=${checkedAfter}).`
+        };
+      }
+    }
+
+    // Verify pagination changed when requested or when clicking a pagination control
+    const clickedLabel = String(clickRes.label ?? cmd.text ?? "").trim().toLowerCase();
+    const looksLikePagination =
+      Boolean(cmd.verifyPagination) ||
+      /^(?:next|prev|previous|›|»|‹|«|>|<|page\s*\d+)$/i.test(clickedLabel) ||
+      /\b(?:next\s*page|previous\s*page)\b/i.test(clickedLabel);
+
+    let paginationAfter: string | null = null;
+    if (looksLikePagination) {
+      await new Promise((r) => setTimeout(r, 400));
+      try {
+        const afterRes = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: () => {
+            const bodyText = document.body?.innerText || "";
+            const showingMatch = bodyText.match(/\bShowing\s+\d+\s*[-–]\s*\d+\s+of\s+\d+\b/i);
+            const pageMatch = bodyText.match(/\bPage\s+\d+(?:\s+of\s+\d+)?\b/i);
+            const active = document.querySelector<HTMLElement>(
+              '[aria-current="page"], .pagination .active, [class*="pagination"] [aria-selected="true"], [class*="pager"] .active'
+            );
+            const firstRow = document.querySelector<HTMLElement>('tbody tr, [role="row"]:not([aria-rowindex="1"])');
+            const firstRowSnippet = (firstRow?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60);
+            const activeText = showingMatch?.[0] || pageMatch?.[0] || active?.innerText?.trim() || "";
+            return `${window.location.href}|${activeText}|${firstRowSnippet}`;
+          }
+        });
+        paginationAfter = String(afterRes[0]?.result ?? "");
+        if (paginationAfter === String(clickRes.paginationBefore ?? "")) {
+          return {
+            ok: false,
+            tabId,
+            code: "VERIFICATION_FAILED",
+            needsReobserve: true,
+            paginationBefore: clickRes.paginationBefore ?? null,
+            paginationAfter,
+            error: "Pagination verification failed: page range/rows did not change after clicking pagination."
+          };
         }
-        if (!el) throw new Error(`Element not found: ${selector || matchText}`);
-        el.scrollIntoView({ block: "center", behavior: "instant" });
-        el.click();
-      },
-      args: [cmd.selector, cmd.text]
-    });
-    return { ok: true, tabId };
+      } catch {
+        // Ignore if page navigated cross-origin during pagination
+      }
+    }
+
+    const pageState = await inspectTabPageState(tabId);
+    if (pageState.is404) {
+      return {
+        ok: false,
+        tabId,
+        url: pageState.url,
+        title: pageState.title,
+        is404: true,
+        code: "HTTP_404",
+        needsReobserve: true,
+        error: `Click navigated to a 404 / Not Found page (${pageState.url}).`
+      };
+    }
+
+    return {
+      ok: true,
+      tabId,
+      url: pageState.url,
+      title: pageState.title,
+      clicked: Boolean(clickRes.clicked),
+      ...(clickRes.alreadyInExpectedState ? { alreadyInExpectedState: true } : {}),
+      tag: clickRes.tag ?? null,
+      label: clickRes.label ?? null,
+      rowText: clickRes.rowText ?? null,
+      href: clickRes.href ?? null,
+      checked: clickRes.checkedAfter ?? null,
+      paginationBefore: clickRes.paginationBefore ?? null,
+      paginationAfter
+    };
   }
 
   if (cmd.action === "type") {
     if (!cmd.selector) throw new Error("Missing selector for type");
-    await chrome.scripting.executeScript({
+    const results = await chrome.scripting.executeScript({
       target: { tabId },
       func: (selector: string, text: string, submit: boolean) => {
         const el = document.querySelector<HTMLElement>(selector);
-        if (!el) throw new Error(`Element not found: ${selector}`);
+        if (!el) {
+          return { ok: false, code: "ELEMENT_MISSING", error: `Element not found: ${selector}` };
+        }
         el.scrollIntoView({ block: "center", behavior: "instant" });
         el.focus();
 
+        let actualValue = "";
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
           const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
           const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
@@ -171,11 +439,13 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
           }
           el.dispatchEvent(new Event("input", { bubbles: true }));
           el.dispatchEvent(new Event("change", { bubbles: true }));
+          actualValue = el.value;
         } else if (el.isContentEditable) {
           el.textContent = text;
           el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+          actualValue = el.textContent || "";
         } else {
-          throw new Error(`Element is not editable: ${selector}`);
+          return { ok: false, code: "NOT_EDITABLE", error: `Element is not editable: ${selector}` };
         }
 
         if (submit) {
@@ -191,10 +461,62 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
           el.dispatchEvent(new KeyboardEvent("keypress", enterInit));
           el.dispatchEvent(new KeyboardEvent("keyup", enterInit));
         }
+
+        return {
+          ok: true,
+          typed: true,
+          verified: submit ? true : actualValue === text,
+          value: actualValue.slice(0, 100)
+        };
       },
       args: [cmd.selector, cmd.text ?? "", Boolean(cmd.submit)]
     });
-    return { ok: true, tabId };
+    const res = (results[0]?.result ?? { ok: false, error: "Empty script result" }) as Record<string, unknown>;
+    if (!res.ok) {
+      return { ok: false, tabId, needsReobserve: true, ...res };
+    }
+    return { ok: true, tabId, ...res };
+  }
+
+  if (cmd.action === "select") {
+    if (!cmd.selector) throw new Error("Missing selector for select");
+    const targetVal = cmd.value ?? cmd.text ?? "";
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (selector: string, desired: string) => {
+        const el = document.querySelector<HTMLSelectElement>(selector);
+        if (!el || !(el instanceof HTMLSelectElement)) {
+          return { ok: false, code: "ELEMENT_MISSING", error: `Select element not found: ${selector}` };
+        }
+        const needle = desired.trim().toLowerCase();
+        const match =
+          Array.from(el.options).find((o) => o.value.trim().toLowerCase() === needle) ??
+          Array.from(el.options).find((o) => (o.label || o.textContent || "").trim().toLowerCase() === needle) ??
+          Array.from(el.options).find((o) => (o.label || o.textContent || "").trim().toLowerCase().includes(needle));
+        if (!match) {
+          return { ok: false, code: "OPTION_MISSING", error: `Option not found: ${desired}` };
+        }
+        el.value = match.value;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return { ok: true, selected: true, value: el.value, verified: el.value === match.value };
+      },
+      args: [cmd.selector, targetVal]
+    });
+    const res = (results[0]?.result ?? { ok: false, error: "Empty script result" }) as Record<string, unknown>;
+    if (!res.ok) {
+      return { ok: false, tabId, needsReobserve: true, ...res };
+    }
+    return { ok: true, tabId, ...res };
+  }
+
+  if (cmd.action === "screenshot") {
+    const tab = await chrome.tabs.get(tabId);
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
+      format: "jpeg",
+      quality: 70,
+    });
+    return { ok: true, tabId, url: tab.url ?? "", dataUrl };
   }
 
   if (cmd.action === "get_dom") {
@@ -230,7 +552,7 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
           }
           const parts: string[] = [];
           let cur: HTMLElement | null = el;
-          while (cur && cur !== document.body && parts.length < 5) {
+          while (cur && cur !== document.body && parts.length < 10) {
             const tag = cur.tagName.toLowerCase();
             if (cur.id && document.querySelectorAll(`#${CSS.escape(cur.id)}`).length === 1) {
               parts.unshift(`#${CSS.escape(cur.id)}`);
@@ -244,6 +566,10 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
             const siblings = Array.from(parent.children).filter((c) => c.tagName === cur!.tagName);
             const idx = siblings.indexOf(cur) + 1;
             parts.unshift(siblings.length > 1 ? `${tag}:nth-of-type(${idx})` : tag);
+            const candidate = parts.join(" > ");
+            if (parts.length >= 3 && document.querySelectorAll(candidate).length === 1) {
+              return candidate;
+            }
             cur = parent;
           }
           return parts.join(" > ");
@@ -251,11 +577,11 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
 
         const interactive = Array.from(
           document.querySelectorAll<HTMLElement>(
-            'a, button, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [contenteditable="true"]'
+            'a, button, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [contenteditable="true"]'
           )
         )
           .filter(isVisible)
-          .slice(0, 60)
+          .slice(0, 120)
           .map((el) => {
             const label = (
               el.innerText ||
@@ -267,24 +593,96 @@ async function handleAgentCommand(cmd: AgentCommandPayload): Promise<Record<stri
               .replace(/\s+/g, " ")
               .trim()
               .slice(0, 80);
-            const entry: Record<string, string> = {
+            const entry: Record<string, unknown> = {
               tag: el.tagName.toLowerCase(),
               selector: buildSelector(el)
             };
             if (label) entry.label = label;
+            const role = el.getAttribute("role");
+            if (role) entry.role = role;
+            const row = el.closest<HTMLElement>('tr, [role="row"]');
+            if (row) {
+              const rowText = (row.innerText || "").replace(/\s+/g, " ").trim().slice(0, 140);
+              if (rowText) entry.rowText = rowText;
+              if (row.closest("thead") || el.closest('[role="columnheader"]')) {
+                entry.isHeaderCheckbox = true;
+                if (!entry.label) entry.label = "Select All (Header)";
+              }
+            } else if (
+              (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) ||
+              role === "checkbox"
+            ) {
+              // Fallback for div-based grids: walk up to find a compact row container
+              let parent = el.parentElement;
+              for (let depth = 0; depth < 4 && parent && parent !== document.body; depth++) {
+                const txt = (parent.innerText || "").replace(/\s+/g, " ").trim();
+                if (txt.length >= 8 && txt.length <= 200) {
+                  entry.rowText = txt.slice(0, 140);
+                  break;
+                }
+                parent = parent.parentElement;
+              }
+            }
+
+            // Include actual href for links so the agent never guesses URLs
+            if (el instanceof HTMLAnchorElement && el.href) {
+              entry.href = el.href;
+            } else {
+              const rawHref = el.getAttribute("href");
+              if (rawHref) entry.href = rawHref;
+            }
+
             if (el instanceof HTMLInputElement) {
               entry.type = el.type || "text";
-              if (el.value) entry.value = el.value.slice(0, 60);
+              if (el.type === "checkbox" || el.type === "radio") {
+                entry.checked = el.checked;
+              } else if (el.value) {
+                entry.value = el.value.slice(0, 60);
+              }
             } else if (el instanceof HTMLTextAreaElement && el.value) {
               entry.value = el.value.slice(0, 60);
+            } else if (el instanceof HTMLSelectElement) {
+              entry.value = el.value;
+              entry.options = Array.from(el.options)
+                .slice(0, 20)
+                .map((o) => ({ value: o.value, label: (o.label || o.textContent || o.value).trim() }));
+            } else if (role === "checkbox") {
+              entry.checked = el.getAttribute("aria-checked") === "true";
             }
+
+            if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") {
+              entry.disabled = true;
+            }
+
             return entry;
           });
 
+        const title = document.title || "";
+        const text = (document.body?.innerText || "").slice(0, 10000);
+        const is404 =
+          /\b404\b/i.test(title) ||
+          /^(?:error\s*)?404\b/im.test(text.slice(0, 500)) ||
+          /\b(?:page\s+not\s+found|404\s+not\s+found|cannot\s+be\s+found)\b/i.test(text.slice(0, 500));
+
+        const activePageEl = document.querySelector<HTMLElement>(
+          '[aria-current="page"], .pagination .active, [class*="pagination"] [aria-selected="true"], [class*="pager"] .active'
+        );
+        const showingMatch = text.match(/\bShowing\s+\d+\s*[-–]\s*\d+\s+of\s+\d+\b/i);
+        const pageMatch = text.match(/\bPage\s+\d+(?:\s+of\s+\d+)?\b/i);
+        const pagination = showingMatch?.[0] || pageMatch?.[0] || activePageEl?.innerText?.trim() || null;
+
+        const checkedRows = interactive
+          .filter((entry) => entry.checked === true && !entry.isHeaderCheckbox)
+          .map((entry) => String(entry.rowText || entry.label || entry.selector));
+
         return {
           url: window.location.href,
-          title: document.title,
-          text: (document.body?.innerText || "").slice(0, 10000),
+          title,
+          is404,
+          pagination,
+          checkedCount: checkedRows.length,
+          checkedRows,
+          text,
           elements: interactive
         };
       }
